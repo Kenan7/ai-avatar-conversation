@@ -95,6 +95,7 @@ let activeRole: Role = getRole("challenger");
 let messageId = 0;
 let messages: ChatMessage[] = [];
 let localVoiceUtterance: SpeechSynthesisUtterance | null = null;
+let activeRoleUserTurns = 0;
 
 const avatar = new AvatarScene(canvas, stage);
 avatar.setRole(activeRole);
@@ -129,6 +130,7 @@ function bindEvents() {
     if (!button) return;
 
     activeRole = getRole(button.dataset.roleId as RoleId);
+    activeRoleUserTurns = 0;
     avatar.setRole(activeRole);
     roleReadout.textContent = activeRole.name;
     renderRoles();
@@ -141,7 +143,10 @@ function bindEvents() {
   starterList.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-starter]");
     if (!button) return;
-    messageInput.value = button.dataset.starter ?? "";
+    const starter = button.dataset.starter?.trim();
+    if (!starter) return;
+    messageInput.value = "";
+    submitUserText(starter);
     messageInput.focus();
   });
 
@@ -219,6 +224,7 @@ function resetRound() {
   localVoiceUtterance = null;
   messages = [];
   messageId = 0;
+  activeRoleUserTurns = 0;
   roleReadout.textContent = activeRole.name;
   emotionReadout.textContent = "idle";
   addMessage("assistant", activeRole.opening);
@@ -257,13 +263,15 @@ function updateVoiceButton() {
 
 function submitUserText(text: string) {
   addMessage("user", text);
+  const turnIndex = activeRoleUserTurns;
+  activeRoleUserTurns += 1;
 
   if (humeVoice.sendText(text)) {
     setAvatarMode("thinking");
     return;
   }
 
-  const reply = getDemoReply(text);
+  const reply = getDemoReply(text, turnIndex);
   window.setTimeout(() => {
     addMessage("assistant", reply);
     speakLocally(reply);
@@ -271,11 +279,20 @@ function submitUserText(text: string) {
   setAvatarMode("thinking");
 }
 
-function getDemoReply(input: string) {
+function getDemoReply(input: string, turnIndex = 0) {
   const lowerInput = input.toLowerCase();
 
-  if (activeRole.id === "dating" && /message|opener|text|dm|flirt/.test(lowerInput)) {
-    return activeRole.demoReplies[0];
+  if (activeRole.id === "dating") {
+    if (turnIndex === 0) {
+      const vibe = input.replace(/[.?!]+$/g, "").replace(/^act\s+/i, "").trim();
+      return `Got it. I will act ${vibe || "that vibe"}. Start the scene: send me your first message like we just matched.`;
+    }
+
+    if (turnIndex === 1) {
+      return "Feedback: your move was clear, which is good. To make it stronger, add one specific detail or playful observation so it feels less generic. Try a second version with a little more personality.";
+    }
+
+    return activeRole.demoReplies[2];
   }
 
   if (activeRole.id === "challenger" && /startup|idea|ship|business/.test(lowerInput)) {
